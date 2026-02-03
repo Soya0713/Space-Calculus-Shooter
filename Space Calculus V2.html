@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🚀 Space Math Racer</title>
+
+<style>
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: 'Orbitron', 'Courier New', monospace;
+  background: #000;
+}
+
+.game-container {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  background: radial-gradient(circle at center, #0a0e27, #050712);
+}
+
+/* ---------- STARFIELD ---------- */
+.star {
+  position: absolute;
+  background: white;
+  border-radius: 50%;
+  opacity: 0.8;
+  animation: twinkle 3s infinite;
+}
+@keyframes twinkle {
+  0%,100% {opacity:0.3;}
+  50% {opacity:1;}
+}
+
+/* ---------- HUD ---------- */
+.hud {
+  position: absolute;
+  top: 15px;
+  left: 15px;
+  right: 15px;
+  display: flex;
+  justify-content: space-between;
+  z-index: 10;
+}
+.hud-item {
+  background: rgba(0,0,0,0.7);
+  border: 2px solid #00ffff;
+  color: #00ffff;
+  padding: 10px 15px;
+  border-radius: 8px;
+}
+
+/* ---------- GAME AREA ---------- */
+.game-canvas {
+  position: absolute;
+  inset: 80px 40px 40px 40px;
+  border: 3px solid #00ffff;
+  border-radius: 15px;
+  overflow: hidden;
+}
+
+/* ---------- SHIP ---------- */
+.spaceship {
+  position: absolute;
+  width: 60px;
+  height: 60px;
+  filter: drop-shadow(0 0 10px #00ffff);
+}
+
+/* ---------- ALIEN ---------- */
+.alien {
+  position: absolute;
+  width: 50px;
+  height: 50px;
+  filter: drop-shadow(0 0 10px #ff00ff);
+}
+
+/* ---------- LASER ---------- */
+.laser {
+  position: absolute;
+  width: 4px;
+  height: 40px;
+  background: linear-gradient(#00ffff, transparent);
+  animation: laser 0.5s forwards;
+}
+@keyframes laser {
+  to { transform: translateY(-120px); opacity: 0; }
+}
+
+/* ---------- MODALS ---------- */
+.modal {
+  position: absolute;
+  inset: 0;
+  background: rgba(0,0,0,0.9);
+  display: none;
+  justify-content: center;
+  align-items: center;
+  z-index: 50;
+}
+.modal.active { display: flex; }
+
+.modal-box {
+  background: #050712;
+  border: 3px solid #00ffff;
+  border-radius: 15px;
+  padding: 30px;
+  width: 420px;
+  text-align: center;
+  color: #fff;
+}
+
+input {
+  width: 100%;
+  padding: 12px;
+  font-size: 20px;
+  margin: 15px 0;
+  background: #000;
+  border: 2px solid #00ffff;
+  color: #00ffff;
+  text-align: center;
+}
+
+button {
+  padding: 12px 30px;
+  font-size: 18px;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  background: linear-gradient(135deg, #00ffff, #0080ff);
+  color: #000;
+}
+
+/* ---------- MENU ---------- */
+.menu {
+  position: absolute;
+  inset: 0;
+  background: rgba(0,0,0,0.95);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  z-index: 100;
+}
+.menu h1 { font-size: 56px; color: #00ffff; }
+.menu p { max-width: 600px; text-align: center; margin-bottom: 30px; }
+.menu button { margin-top: 20px; }
+
+/* ---------- FEEDBACK ---------- */
+.feedback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 48px;
+  pointer-events: none;
+  animation: pop 1s forwards;
+}
+@keyframes pop {
+  0% {transform: scale(0); opacity: 0;}
+  50% {transform: scale(1.2); opacity: 1;}
+  100% {transform: scale(1); opacity: 0;}
+}
+</style>
+</head>
+
+<body>
+
+<div class="game-container" id="game">
+
+  <div class="hud">
+    <div class="hud-item">Score: <span id="score">0</span></div>
+    <div class="hud-item">Level: <span id="level">1</span></div>
+    <div class="hud-item">Velocity: <span id="velocity">2.0</span></div>
+  </div>
+
+  <div class="game-canvas" id="canvas">
+    <div class="spaceship" id="ship">
+      🚀
+    </div>
+  </div>
+
+  <!-- MENU -->
+  <div class="menu" id="menu">
+    <h1>🚀 Space Math Racer</h1>
+    <p>Solve derivatives to shoot aliens. Solve integrals to boost speed.</p>
+    <button onclick="startGame()">START GAME</button>
+  </div>
+
+  <!-- QUESTION MODAL -->
+  <div class="modal" id="questionModal">
+    <div class="modal-box">
+      <h2 id="questionTitle"></h2>
+      <div id="questionText"></div>
+      <input id="answerInput" type="number" step="0.01">
+      <button onclick="submitAnswer()">SUBMIT</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ============================
+   GAME DATA
+============================ */
+const LEVELS = [
+  { f:x=>x*x, df:x=>2*x, F:x=>x*x*x/3, label:"y = x²" },
+  { f:x=>x*x*x, df:x=>3*x*x, F:x=>x**4/4, label:"y = x³" },
+  { f:x=>Math.sin(x), df:x=>Math.cos(x), F:x=>-Math.cos(x), label:"y = sin(x)" }
+];
+
+let state = {
+  level: 0,
+  x: 0,
+  v: 2,
+  score: 0,
+  paused: false,
+  challenge: null
+};
+
+/* ============================
+   STARFIELD
+============================ */
+for(let i=0;i<120;i++){
+  const s=document.createElement("div");
+  s.className="star";
+  s.style.width=s.style.height=Math.random()*2+1+"px";
+  s.style.left=Math.random()*100+"%";
+  s.style.top=Math.random()*100+"%";
+  document.body.appendChild(s);
+}
+
+/* ============================
+   GAME LOGIC
+============================ */
+function startGame(){
+  document.getElementById("menu").style.display="none";
+  loop();
+}
+
+function loop(){
+  if(state.paused) return;
+  state.x += state.v*0.02;
+
+  const y = LEVELS[state.level].f(state.x);
+  const ship = document.getElementById("ship");
+  ship.style.left = (50 + state.x*40) + "px";
+  ship.style.top = (200 - y*30) + "px";
+
+  if(Math.random()<0.01){
+    showDerivativeChallenge();
+  }
+
+  requestAnimationFrame(loop);
+}
+
+function showDerivativeChallenge(){
+  state.paused=true;
+  const x=Number(state.x.toFixed(2));
+  state.challenge={
+    type:"derivative",
+    correct: Number(LEVELS[state.level].df(x).toFixed(2))
+  };
+  document.getElementById("questionTitle").textContent="Derivative Challenge";
+  document.getElementById("questionText").textContent=`dy/dx at x = ${x}`;
+  document.getElementById("questionModal").classList.add("active");
+}
+
+function submitAnswer(){
+  const val=parseFloat(document.getElementById("answerInput").value);
+  document.getElementById("questionModal").classList.remove("active");
+
+  if(Math.abs(val-state.challenge.correct)<0.5){
+    state.score+=100;
+    state.v+=0.5;
+    feedback("✔ CORRECT","#00ff00");
+  } else {
+    state.v*=0.8;
+    feedback("✖ WRONG","#ff0000");
+  }
+
+  document.getElementById("score").textContent=state.score;
+  document.getElementById("velocity").textContent=state.v.toFixed(1);
+
+  state.paused=false;
+  document.getElementById("answerInput").value="";
+  loop();
+}
+
+function feedback(text,color){
+  const f=document.createElement("div");
+  f.className="feedback";
+  f.textContent=text;
+  f.style.color=color;
+  document.body.appendChild(f);
+  setTimeout(()=>f.remove(),1000);
+}
+</script>
+
+</body>
+</html>
